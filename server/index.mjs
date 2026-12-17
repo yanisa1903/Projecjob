@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { handlePlacesApi } from './places-api.mjs';
 import { handleTatApi } from './tat-api.mjs';
 import { handleCkanApi } from './ckan-api.mjs';
+import { handleTtdApi } from './ttd-api.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const dist = path.join(root, 'dist');
@@ -34,6 +35,10 @@ const contentTypes = {
 const server = createServer(async (request, response) => {
   if (request.url?.startsWith('/api/ckan/')) {
     await handleCkanApi(request, response, process.env);
+    return;
+  }
+  if (request.url?.startsWith('/api/ttd/')) {
+    await handleTtdApi(request, response, process.env);
     return;
   }
   if (request.url?.startsWith('/api/tat/attraction')) {

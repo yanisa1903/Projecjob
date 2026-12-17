@@ -13,6 +13,7 @@ import { describeWeatherCode, fetchTripForecast, getForecastLastDateString, MAX_
 import { usePlaceReviews } from '../hooks/usePlaceReviews';
 import { fetchTatPlace, type TatAttraction } from '../utils/tatApi';
 import { fetchCkanRecord, type CkanPlace, type CkanResourceKind } from '../services/ckanApi';
+import { fetchTtdRecord, type TtdPlace, type TtdType } from '../services/ttdApi';
 import { normalizePlaceHighlights } from '../utils/placeHighlights';
 
 type NearbyPlace = {
@@ -58,6 +59,12 @@ function parseCkanRouteId(id?: string) {
     default:
       return null;
   }
+}
+
+function parseTtdRouteId(id?: string) {
+  const match = id?.match(/^ttd-([1-6])-([A-Za-z0-9_-]+)$/);
+  if (!match) return null;
+  return { type: Number(match[1]) as TtdType, id: match[2] };
 }
 
 function formatOpeningHours(hours: unknown) {
@@ -163,6 +170,8 @@ export default function AttractionDetail() {
   const id = attractionParam || (placeId ? `place-${placeId}` : undefined);
   const ckanRoute = parseCkanRouteId(id);
   const routeLocation = useLocation();
+  const ttdRoute = parseTtdRouteId(id);
+  const ttdProvinceCode = Number(new URLSearchParams(routeLocation.search).get('provinceCode') || 10);
   const routeState = routeLocation.state as {
     placeId?: string;
     title?: string;
@@ -190,6 +199,12 @@ export default function AttractionDetail() {
     ckanId?: string;
     ckanResourceUrl?: string;
     ckanEntityUrl?: string;
+    ttdType?: TtdType;
+    ttdId?: string;
+    ttdUrl?: string;
+    district?: string;
+    region?: string;
+    isOpen?: boolean | null;
     favoriteKey?: string;
     departureDate?: string;
     returnDate?: string;
@@ -199,6 +214,9 @@ export default function AttractionDetail() {
   const [ckanPlace, setCkanPlace] = useState<CkanPlace | null>(null);
   const [ckanPlaceLoading, setCkanPlaceLoading] = useState(false);
   const [ckanPlaceError, setCkanPlaceError] = useState('');
+  const [ttdPlace, setTtdPlace] = useState<TtdPlace | null>(null);
+  const [ttdPlaceLoading, setTtdPlaceLoading] = useState(false);
+  const [ttdPlaceError, setTtdPlaceError] = useState('');
   useEffect(() => {
     if (!id?.startsWith('place-')) {
       setGooglePlace(null);
@@ -239,6 +257,29 @@ export default function AttractionDetail() {
       });
     return () => controller.abort();
   }, [ckanRoute?.id, ckanRoute?.kind]);
+  useEffect(() => {
+    if (!ttdRoute || routeState?.title) {
+      setTtdPlace(null);
+      setTtdPlaceLoading(false);
+      setTtdPlaceError('');
+      return;
+    }
+
+    const controller = new AbortController();
+    setTtdPlace(null);
+    setTtdPlaceLoading(true);
+    setTtdPlaceError('');
+    fetchTtdRecord(ttdRoute.type, ttdRoute.id, controller.signal, ttdProvinceCode)
+      .then(setTtdPlace)
+      .catch((error: unknown) => {
+        if (controller.signal.aborted) return;
+        setTtdPlaceError(error instanceof Error ? error.message : 'ไม่สามารถโหลดข้อมูลจาก TTD API ได้');
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setTtdPlaceLoading(false);
+      });
+    return () => controller.abort();
+  }, [ttdRoute?.id, ttdRoute?.type, routeState?.title, ttdProvinceCode]);
   const activeGooglePlace = id?.startsWith('place-') && googlePlace?.id === id.slice('place-'.length)
     ? googlePlace
     : null;
@@ -246,6 +287,11 @@ export default function AttractionDetail() {
     && ckanPlace?.id === ckanRoute.id
     && ckanPlace.kind === ckanRoute.kind
     ? ckanPlace
+    : null;
+  const activeTtdPlace = ttdRoute
+    && ttdPlace?.id === ttdRoute.id
+    && ttdPlace.type === ttdRoute.type
+    ? ttdPlace
     : null;
   const googleProvince = activeGooglePlace
     ? THAI_PROVINCES.find((province) => activeGooglePlace.address.includes(province))
@@ -295,12 +341,31 @@ export default function AttractionDetail() {
             websites: activeCkanPlace.websites,
             favoriteKey: `ckan-${activeCkanPlace.kind}-${activeCkanPlace.id}`,
           }
+        : activeTtdPlace
+          ? {
+              ...routeState,
+              title: activeTtdPlace.name,
+              location: [activeTtdPlace.district && `อำเภอ${activeTtdPlace.district}`, activeTtdPlace.province && `จังหวัด${activeTtdPlace.province}`].filter(Boolean).join(' '),
+              province: activeTtdPlace.province,
+              category: activeTtdPlace.category,
+              description: activeTtdPlace.detail,
+              images: activeTtdPlace.introImage,
+              lat: activeTtdPlace.latitude === undefined ? undefined : String(activeTtdPlace.latitude),
+              lon: activeTtdPlace.longitude === undefined ? undefined : String(activeTtdPlace.longitude),
+              ttdType: activeTtdPlace.type,
+              ttdId: activeTtdPlace.id,
+              ttdUrl: activeTtdPlace.url,
+              district: activeTtdPlace.district,
+              region: activeTtdPlace.region,
+              isOpen: activeTtdPlace.isOpen,
+              favoriteKey: `ttd-${activeTtdPlace.type}-${activeTtdPlace.id}`,
+            }
         : routeState;
   const [tatPlace, setTatPlace] = useState<TatAttraction | null>(null);
   const [tatPlaceLoading, setTatPlaceLoading] = useState(false);
   const [tatPlaceError, setTatPlaceError] = useState('');
   useEffect(() => {
-    if (ckanRoute) {
+    if (ckanRoute || ttdRoute) {
         setTatPlace(null);
         setTatPlaceLoading(false);
         setTatPlaceError('');
@@ -340,7 +405,7 @@ export default function AttractionDetail() {
     return () => {
         active = false;
     };
-  }, [id, locationState?.title, activeGooglePlace?.name, ckanRoute?.kind, ckanRoute?.id]);
+  }, [id, locationState?.title, activeGooglePlace?.name, ckanRoute?.kind, ckanRoute?.id, ttdRoute?.type, ttdRoute?.id]);
   const routeSearchParams = new URLSearchParams(routeLocation.search);
   const departureDate = locationState?.departureDate || routeSearchParams.get('departureDate');
   const returnDate = locationState?.returnDate || routeSearchParams.get('returnDate');
@@ -435,7 +500,7 @@ export default function AttractionDetail() {
       placeId: locationState?.placeId || (id?.startsWith('place-') ? id.slice('place-'.length) : undefined),
       latitude: coordinates?.lat ? Number(coordinates.lat) : undefined,
       longitude: coordinates?.lon ? Number(coordinates.lon) : undefined,
-      enabled: !ckanRoute,
+      enabled: !ckanRoute && !ttdRoute,
     },
   );
   const mapUrl = coordinates?.lat && coordinates.lon
@@ -456,7 +521,7 @@ export default function AttractionDetail() {
   const hoursByDay = displayHours ? formatOpeningHours(displayHours) : null;
   const contactPhone = attraction.phone || (activeCkanPlace ? '' : activeGooglePlace?.phone || placeDetails.phone) || '';
   const contactEmail = activeCkanPlace ? activeCkanPlace.email : activeGooglePlace?.email || locationState?.email || '';
-  const websiteUrl = activeCkanPlace?.websites[0] || activeGooglePlace?.websiteUri || locationState?.website || '';
+  const websiteUrl = activeCkanPlace?.websites[0] || activeGooglePlace?.websiteUri || locationState?.website || locationState?.ttdUrl || '';
   const detailedAddress = { ...placeDetails.address };
 
   useEffect(() => {
@@ -1119,10 +1184,15 @@ export default function AttractionDetail() {
                 </h3>
                 {ckanPlaceLoading && <p role="status" className="mb-2 text-xs text-blue-700">กำลังโหลดข้อมูลจาก CKAN…</p>}
                 {ckanPlaceError && <p role="alert" className="mb-2 rounded-lg bg-amber-50 p-2 text-xs text-amber-800">โหลดข้อมูลจาก CKAN ไม่สำเร็จ · {ckanPlaceError}</p>}
-                {tatPlaceLoading && !ckanRoute && <p role="status" className="mb-2 text-xs text-blue-700">กำลังโหลดข้อมูลสถานที่จาก TAT API…</p>}
-                {tatPlaceError && !ckanRoute && <p role="alert" className="mb-2 rounded-lg bg-amber-50 p-2 text-xs text-amber-800">โหลดข้อมูลจาก TAT API ไม่สำเร็จ · {tatPlaceError}</p>}
+                {ttdPlaceLoading && <p role="status" className="mb-2 text-xs text-blue-700">กำลังโหลดข้อมูลจาก Thailand Tourism Directory…</p>}
+                {ttdPlaceError && <p role="alert" className="mb-2 rounded-lg bg-amber-50 p-2 text-xs text-amber-800">โหลดข้อมูลจาก TTD API ไม่สำเร็จ · {ttdPlaceError}</p>}
+                {ttdRoute && !ttdPlaceLoading && !ttdPlaceError && (
+                  <p className="mb-2 text-xs text-slate-500">ข้อมูลจาก Thailand Tourism Directory Open API</p>
+                )}
+                {tatPlaceLoading && !ckanRoute && !ttdRoute && <p role="status" className="mb-2 text-xs text-blue-700">กำลังโหลดข้อมูลสถานที่จาก TAT API…</p>}
+                {tatPlaceError && !ckanRoute && !ttdRoute && <p role="alert" className="mb-2 rounded-lg bg-amber-50 p-2 text-xs text-amber-800">โหลดข้อมูลจาก TAT API ไม่สำเร็จ · {tatPlaceError}</p>}
                 {placeKnowledgeError && !attraction.description && <p role="alert" className="mb-2 rounded-lg bg-amber-50 p-2 text-xs text-amber-800">โหลดข้อมูลเสริมจาก Wikipedia ไม่สำเร็จ · {placeKnowledgeError}</p>}
-                {!ckanRoute && !tatPlaceLoading && !tatPlaceError && !tatPlace && !id?.startsWith('place-') && (
+                {!ckanRoute && !ttdRoute && !tatPlaceLoading && !tatPlaceError && !tatPlace && !id?.startsWith('place-') && (
                   <p role="status" className="mb-2 text-xs text-slate-500">ไม่พบข้อมูลสถานที่นี้ใน TAT API จะแสดงข้อมูลสำรองที่มีอยู่</p>
                 )}
                 <p className="text-sm leading-7 text-slate-700">
@@ -1144,6 +1214,16 @@ export default function AttractionDetail() {
                     {activeCkanPlace.url && (
                       <a href={activeCkanPlace.url} target="_blank" rel="noreferrer" className="ml-3 inline-block underline">
                         เปิดหน้าแหล่งข้อมูลสถานที่
+                      </a>
+                    )}
+                  </div>
+                )}
+                {ttdRoute && (
+                  <div className="mt-4 rounded-xl border border-sky-100 bg-sky-50 p-3 text-xs leading-relaxed text-sky-900">
+                    <p>แหล่งข้อมูล: Thailand Tourism Directory Open API</p>
+                    {locationState?.ttdUrl && (
+                      <a href={locationState.ttdUrl} target="_blank" rel="noreferrer" className="mt-1 inline-block underline">
+                        เปิดหน้ารายละเอียดจาก TTD
                       </a>
                     )}
                   </div>
@@ -1422,10 +1502,11 @@ export default function AttractionDetail() {
                       </div>
                     </div>
                   )}
-                  {activeCkanPlace?.isOpen !== null && activeCkanPlace?.isOpen !== undefined && (
+                  {(activeCkanPlace?.isOpen ?? locationState?.isOpen) !== null
+                    && (activeCkanPlace?.isOpen ?? locationState?.isOpen) !== undefined && (
                     <div className="py-3">
                       <p className="text-xs text-slate-500">สถานะเปิด</p>
-                      <p className="mt-1 text-sm font-medium text-slate-800">{activeCkanPlace.isOpen ? 'เปิด' : 'ปิด'}</p>
+                      <p className="mt-1 text-sm font-medium text-slate-800">{(activeCkanPlace?.isOpen ?? locationState?.isOpen) ? 'เปิด' : 'ปิด'}</p>
                     </div>
                   )}
                   {(activeCkanPlace?.websites.length || websiteUrl || locationState?.websites?.length) ? (

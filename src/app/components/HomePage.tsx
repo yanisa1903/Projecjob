@@ -11,6 +11,7 @@ import { usePlaceReviews } from '../hooks/usePlaceReviews';
 import { getPlaceDetailsBatch, getPlacePhotoUrl, searchPlaces, type PlaceDetails, type PlaceSearchResult } from '../services/placesApi';
 import { getFavoriteIds, removeFavoritePlace, saveFavoritePlace, subscribeToFavorites } from '../utils/favorites';
 import { fetchCkanRecords, type CkanPlace } from '../services/ckanApi';
+import { fetchTtdRecords, type TtdPlace, type TtdType } from '../services/ttdApi';
 import {
   fetchRegionalAlerts,
   findAlertLocation,
@@ -48,6 +49,12 @@ type PlaceSuggestion = {
   phone?: string;
   travelCaution?: string;
   favoriteKey?: string;
+  ttdType?: TtdType;
+  ttdId?: string;
+  ttdUrl?: string;
+  district?: string;
+  region?: string;
+  isOpen?: boolean | null;
 };
 
 const discoveryCategories = [
@@ -349,6 +356,9 @@ export default function HomePage() {
   const [ckanPlaces, setCkanPlaces] = useState<CkanPlace[]>([]);
   const [photonPlaces, setPhotonPlaces] = useState<PlaceSearchResult[]>([]);
   const [ckanPlacesLoaded, setCkanPlacesLoaded] = useState(false);
+  const [ttdPlaces, setTtdPlaces] = useState<TtdPlace[]>([]);
+  const [ttdPlacesLoaded, setTtdPlacesLoaded] = useState(false);
+  const [ttdPlacesError, setTtdPlacesError] = useState('');
   const [attractionsLoading, setAttractionsLoading] = useState(true);
   const [attractionsError, setAttractionsError] = useState('');
   const [popularitySignals, setPopularitySignals] = useState<Record<string, {
@@ -569,7 +579,26 @@ export default function HomePage() {
   }, []);
 
   useEffect(() => {
-    if (!ckanPlacesLoaded) return;
+    const controller = new AbortController();
+    fetchTtdRecords(1, { signal: controller.signal })
+      .then((records) => {
+        if (!controller.signal.aborted) setTtdPlaces(records);
+      })
+      .catch((error: unknown) => {
+        if (!controller.signal.aborted) {
+          setTtdPlaces([]);
+          setTtdPlacesError(error instanceof Error ? error.message : 'ไม่สามารถโหลดข้อมูล TTD API ได้');
+          console.error('Unable to load TTD attractions', error);
+        }
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setTtdPlacesLoaded(true);
+      });
+    return () => controller.abort();
+  }, []);
+
+  useEffect(() => {
+    if (!ckanPlacesLoaded || !ttdPlacesLoaded) return;
     const controller = new AbortController();
     const categoryQueries: Record<TourismCategory, string[]> = {
       ทั้งหมด: ['beach', 'waterfall', 'mountain', 'temple', 'national park', 'historic site', 'cafe', 'viewpoint', 'restaurant'],
@@ -610,7 +639,7 @@ export default function HomePage() {
         if (!controller.signal.aborted) setAttractionsLoading(false);
       });
     return () => controller.abort();
-  }, [selectedCategory, ckanPlaces.length, ckanPlacesLoaded]);
+  }, [selectedCategory, ckanPlaces.length, ckanPlacesLoaded, ttdPlaces.length, ttdPlacesLoaded]);
 
   const attractions = [
     {
@@ -808,6 +837,35 @@ export default function HomePage() {
         email: place.email,
         websites: place.websites,
       }));
+  const ttdAttractions = ttdPlaces.map((place) => ({
+    id: `ttd-${place.type}-${place.id}`,
+    key: `ttd-${place.type}-${place.id}`,
+    routeId: `ttd-${place.type}-${place.id}`,
+    title: place.name,
+    province: place.province,
+    sourceType: place.category,
+    category: getTourismCategory(`${place.category} ${place.name} ${place.detail}`),
+    latitude: place.latitude,
+    longitude: place.longitude,
+    description: place.detail,
+    location: [place.district && `อำเภอ${place.district}`, place.province && `จังหวัด${place.province}`].filter(Boolean).join(' '),
+    images: place.introImage,
+    rating: undefined,
+    reviewCount: undefined,
+    entranceFee: undefined,
+    recommendedTime: undefined,
+    openingHours: undefined,
+    phone: undefined,
+    travelCaution: undefined,
+    suitableFor: [] as string[],
+    createdAt: undefined,
+    ttdType: place.type,
+    ttdId: place.id,
+    ttdUrl: place.url,
+    district: place.district,
+    region: place.region,
+    isOpen: place.isOpen,
+  }));
   const photonAttractions = photonPlaces.map((place) => ({
         id: place.id,
         key: `place-${place.id}`,
@@ -832,18 +890,25 @@ export default function HomePage() {
         createdAt: undefined,
       }));
   const knownPlaceKeys = new Set(ckanAttractions.map((place) =>
-    `${place.title.toLocaleLowerCase('th').replace(/[\s\p{P}\p{S}]+/gu, '')}:${place.province.toLocaleLowerCase('th')}`,
+    `${normalizePlaceTitle(place.title)}:${normalizeProvinceName(place.province)}`,
   ));
+  const uniqueTtdAttractions = ttdAttractions.filter((place) => {
+    const key = `${normalizePlaceTitle(place.title)}:${normalizeProvinceName(place.province)}`;
+    if (!place.title || knownPlaceKeys.has(key)) return false;
+    knownPlaceKeys.add(key);
+    return true;
+  });
   const sourceAttractions = [
     ...ckanAttractions.filter((place) => isThaiProvince(place.province)),
+    ...uniqueTtdAttractions.filter((place) => isThaiProvince(place.province)),
     ...photonAttractions.filter((place) => {
       if (!isThaiProvince(place.province) || place.category === 'คาเฟ่' || place.category === 'อาหาร') return false;
-      const key = `${place.title.toLocaleLowerCase('th').replace(/[\s\p{P}\p{S}]+/gu, '')}:${place.province.toLocaleLowerCase('th')}`;
+      const key = `${normalizePlaceTitle(place.title)}:${normalizeProvinceName(place.province)}`;
       if (knownPlaceKeys.has(key)) return false;
       knownPlaceKeys.add(key);
       return true;
     }),
-    ...(ckanAttractions.length === 0 && photonAttractions.length === 0
+    ...(ckanAttractions.length === 0 && ttdAttractions.length === 0 && photonAttractions.length === 0
       ? attractions.map((place) => ({
           ...place,
           key: `fallback-${place.id}`,
@@ -1422,6 +1487,12 @@ export default function HomePage() {
       reviewCount: attraction.reviewCount,
       travelCaution: attraction.travelCaution,
       favoriteKey: attraction.key,
+      ttdType: attraction.ttdType,
+      ttdId: attraction.ttdId,
+      ttdUrl: attraction.ttdUrl,
+      district: attraction.district,
+      region: attraction.region,
+      isOpen: attraction.isOpen,
     };
     saveFavoritePlace({
       key: attraction.key,
@@ -1753,6 +1824,11 @@ export default function HomePage() {
               className="flex snap-x snap-mandatory gap-3 overflow-x-auto scroll-smooth pb-2"
               aria-label="รายการสถานที่แนะนำ"
             >
+              {ttdPlacesError && (
+                <p className="w-full shrink-0 text-xs text-amber-700" role="status">
+                  โหลดข้อมูล Thailand Tourism Directory ไม่สำเร็จ: {ttdPlacesError}
+                </p>
+              )}
               {attractionsLoading && sourceAttractions.length === 0 ? (
                 <p className="w-full rounded-2xl border border-slate-200 bg-white px-5 py-8 text-center text-sm text-slate-500" role="status">
                   กำลังโหลดสถานที่ท่องเที่ยวจากแหล่งข้อมูลจริง…

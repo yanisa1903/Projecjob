@@ -3,6 +3,7 @@ import { Link, useNavigate, useSearchParams } from 'react-router';
 import { ArrowLeft, Clock, ExternalLink, MapPin, Phone, Search } from 'lucide-react';
 import { PlaceSearchBox } from './PlaceSearchBox';
 import DatePicker from './DatePicker';
+import { ImageWithFallback } from './figma/ImageWithFallback';
 import { THAI_PROVINCES } from '../data/provinces';
 import type { PlaceSearchOption } from '../hooks/usePlaceSearch';
 import { useUserCoordinates } from '../context/UserLocationContext';
@@ -15,6 +16,13 @@ import {
   type PlaceSearchResult,
 } from '../services/placesApi';
 import { fetchCkanRecords, type CkanPlace, type CkanResourceKind } from '../services/ckanApi';
+import {
+  fetchTtdRecords,
+  TTD_PROVINCES,
+  TTD_TYPES,
+  type TtdPlace,
+  type TtdType,
+} from '../services/ttdApi';
 
 const CKAN_KINDS: CkanResourceKind[] = ['attractions', 'activities', 'accommodations', 'restaurants'];
 const CKAN_KIND_LABELS: Record<CkanResourceKind, string> = {
@@ -34,6 +42,11 @@ function parseTripDate(value: string | null): Date | undefined {
 
 function formatTripDate(date: Date): string {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+}
+
+function normalizeOfficialPlaceKey(name: string, province: string) {
+  const normalize = (value: string) => value.toLocaleLowerCase('th').normalize('NFC').replace(/[\s\p{P}\p{S}]+/gu, '');
+  return `${normalize(name)}:${normalize(province.replace(/^จังหวัด/, '').trim())}`;
 }
 
 function distanceInKm(from: { latitude: number; longitude: number }, to: { latitude: number; longitude: number }) {
@@ -229,8 +242,20 @@ export default function SearchResults() {
   const [officialDataLoading, setOfficialDataLoading] = useState(false);
   const [officialDataError, setOfficialDataError] = useState('');
   const [officialDataNotice, setOfficialDataNotice] = useState('');
+  const [ttdType, setTtdType] = useState<TtdType>(1);
+  const [ttdProvinceCode, setTtdProvinceCode] = useState<number | ''>(() => {
+    const selectedProvince = TTD_PROVINCES.find((item) => item.name === province.replace(/^จังหวัด/, ''));
+    return selectedProvince?.code ?? 10;
+  });
+  const [ttdPlaces, setTtdPlaces] = useState<TtdPlace[]>([]);
+  const [ttdLoading, setTtdLoading] = useState(false);
+  const [ttdError, setTtdError] = useState('');
 
   useEffect(() => setSearchInput(query), [query]);
+  useEffect(() => {
+    const selectedProvince = TTD_PROVINCES.find((item) => item.name === province.replace(/^จังหวัด/, ''));
+    setTtdProvinceCode(selectedProvince?.code ?? 10);
+  }, [mode, province]);
 
   useEffect(() => {
     if (places.length === 0) {
@@ -281,6 +306,48 @@ export default function SearchResults() {
       });
     return () => controller.abort();
   }, [category, mode, province, query]);
+
+  useEffect(() => {
+    if (!query.trim()) {
+      setTtdPlaces([]);
+      setTtdLoading(false);
+      setTtdError('');
+      return;
+    }
+
+    const controller = new AbortController();
+    setTtdPlaces([]);
+    setTtdLoading(true);
+    setTtdError('');
+    fetchTtdRecords(ttdType, {
+      provinceCode: ttdProvinceCode || 10,
+      signal: controller.signal,
+    })
+      .then((records) => {
+        if (controller.signal.aborted) return;
+        const searchTerm = mode === 'province' ? '' : (mode === 'category' ? category || query : query)
+          .replace(/^สถานที่ท่องเที่ยว\s*/i, '').trim().toLocaleLowerCase('th');
+        const selectedProvince = TTD_PROVINCES.find((item) => item.code === ttdProvinceCode)?.name;
+        const filteredRecords = records.filter((record) => {
+          const normalizeProvince = (value: string) => value.replace(/^จังหวัด/, '').trim().toLocaleLowerCase('th');
+          const provinceMatch = !selectedProvince || normalizeProvince(record.province) === normalizeProvince(selectedProvince);
+          const text = `${record.name} ${record.detail} ${record.province} ${record.district} ${record.region} ${record.category}`
+            .toLocaleLowerCase('th');
+          return provinceMatch && (!searchTerm || text.includes(searchTerm));
+        });
+        setTtdPlaces(filteredRecords);
+      })
+      .catch((cause: unknown) => {
+        if (!controller.signal.aborted) {
+          setTtdError(cause instanceof Error ? cause.message : 'ไม่สามารถโหลดข้อมูลจาก TTD API ได้');
+          setTtdPlaces([]);
+        }
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setTtdLoading(false);
+      });
+    return () => controller.abort();
+  }, [category, mode, province, query, ttdProvinceCode, ttdType]);
 
   useEffect(() => {
     if (!query.trim()) {
@@ -363,6 +430,19 @@ export default function SearchResults() {
     if (place) selectPlace({ ...place, ...placeDetails[placeId], photos: [] });
   };
   const userCoordinates = useUserCoordinates();
+  const existingOfficialKeys = new Set([
+    ...officialPlaces.map((place) => normalizeOfficialPlaceKey(place.name, place.province)),
+    ...places.map((place) => {
+      const placeProvince = place.province || TTD_PROVINCES.find((item) => place.address.includes(item.name))?.name || '';
+      return normalizeOfficialPlaceKey(place.name, placeProvince);
+    }),
+  ]);
+  const uniqueTtdPlaces = ttdPlaces.filter((place) => {
+    const key = normalizeOfficialPlaceKey(place.name, place.province);
+    if (existingOfficialKeys.has(key)) return false;
+    existingOfficialKeys.add(key);
+    return true;
+  });
 
   return (
     <div className="min-h-screen bg-sky-50">
@@ -391,7 +471,7 @@ export default function SearchResults() {
           <div className="mb-5 rounded-2xl border border-sky-100 bg-white/80 p-4 shadow-sm">
             <h2 className="mb-1 font-semibold text-sky-950">ผลการค้นหา &quot;{query}&quot;</h2>
             <p className="text-sm text-sky-700">
-              {isLoading || officialDataLoading ? 'กำลังค้นหา...' : `พบ ${places.length + officialPlaces.length} รายการ`}
+              {isLoading || officialDataLoading || ttdLoading ? 'กำลังค้นหา...' : `พบ ${places.length + officialPlaces.length + uniqueTtdPlaces.length} รายการ`}
             </p>
             <p className="mt-1 text-xs text-slate-500">
             © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer" className="underline">OpenStreetMap contributors</a>
@@ -495,6 +575,92 @@ export default function SearchResults() {
                 ))}
               </div>
             </div>
+          )}
+
+          {query.trim() && (
+            <section className="mt-8" aria-label="ข้อมูลจาก Thailand Tourism Directory">
+              <div className="mb-4">
+                <h2 className="text-lg font-bold text-[#1F2E7A]">Thailand Tourism Directory Open API</h2>
+                <p className="mt-1 text-xs text-slate-500">ข้อมูลจาก TTD · ค้นหาชื่อและจังหวัดได้ พร้อมแบ่งหน้าดึงข้อมูลครบทุกหน้า</p>
+                <div className="mt-3 grid gap-2 sm:grid-cols-2">
+                  <label className="text-xs font-medium text-slate-600">
+                    ประเภทข้อมูล
+                    <select
+                      value={ttdType}
+                      onChange={(event) => setTtdType(Number(event.target.value) as TtdType)}
+                      className="mt-1 block w-full rounded-lg border border-sky-200 bg-white px-3 py-2 text-sm text-slate-700"
+                    >
+                      {TTD_TYPES.map((item) => <option key={item.value} value={item.value}>{item.label}</option>)}
+                    </select>
+                  </label>
+                  <label className="text-xs font-medium text-slate-600">
+                    จังหวัด
+                    <select
+                      value={ttdProvinceCode}
+                      onChange={(event) => setTtdProvinceCode(event.target.value ? Number(event.target.value) : '')}
+                      className="mt-1 block w-full rounded-lg border border-sky-200 bg-white px-3 py-2 text-sm text-slate-700"
+                    >
+                      {TTD_PROVINCES.map((item) => <option key={item.code} value={item.code}>{item.name}</option>)}
+                    </select>
+                  </label>
+                </div>
+                {ttdLoading && <p className="mt-2 text-xs text-sky-700" role="status">กำลังโหลดข้อมูล TTD ทุกหน้า…</p>}
+                {ttdError && <p className="mt-2 text-xs text-amber-700" role="alert">โหลดข้อมูล TTD ไม่สำเร็จ · {ttdError}</p>}
+              </div>
+              {!ttdLoading && !ttdError && uniqueTtdPlaces.length === 0 && (
+                <p className="rounded-xl border border-dashed border-slate-200 bg-slate-50 p-5 text-center text-sm text-slate-500">
+                  ไม่พบข้อมูลจาก TTD API ที่ตรงกับคำค้นหา
+                </p>
+              )}
+              {uniqueTtdPlaces.length > 0 && (
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                  {uniqueTtdPlaces.map((place) => {
+                      const routeId = `ttd-${place.type}-${place.id}`;
+                      const location = [place.district && `อำเภอ${place.district}`, place.province && `จังหวัด${place.province}`]
+                        .filter(Boolean).join(' ');
+                      const state = {
+                        title: place.name,
+                        location,
+                        province: place.province,
+                        category: place.category,
+                        description: place.detail,
+                        images: place.introImage,
+                        lat: place.latitude === undefined ? undefined : String(place.latitude),
+                        lon: place.longitude === undefined ? undefined : String(place.longitude),
+                        ttdType: place.type,
+                        ttdId: place.id,
+                        ttdUrl: place.url,
+                        district: place.district,
+                        region: place.region,
+                        isOpen: place.isOpen,
+                        favoriteKey: routeId,
+                      };
+                      return (
+                        <Link
+                          key={routeId}
+                          to={`/attraction/${routeId}?provinceCode=${ttdProvinceCode || 10}`}
+                          state={state}
+                          className="block overflow-hidden rounded-2xl border border-sky-100 bg-white shadow-sm transition-shadow hover:shadow-lg"
+                        >
+                          <div className="h-40 bg-gradient-to-br from-sky-100 to-blue-100">
+                            {place.introImage[0]
+                              ? <ImageWithFallback src={place.introImage[0]} alt={place.name} className="h-full w-full object-cover" />
+                              : <div className="flex h-full items-center justify-center text-sky-300"><MapPin className="h-10 w-10" /></div>}
+                          </div>
+                          <div className="p-4">
+                            <h3 className="mb-1 font-semibold text-sky-950">{place.name}</h3>
+                            <p className="mb-2 text-xs text-slate-500">{location || place.region || 'ไม่มีข้อมูลที่อยู่'}</p>
+                            <span className="rounded-full bg-sky-50 px-2 py-0.5 text-xs text-sky-700">
+                              {TTD_TYPES.find((item) => item.value === place.type)?.label || place.category || 'ข้อมูล TTD'}
+                            </span>
+                            {place.detail && <p className="mt-2 line-clamp-2 text-sm text-slate-600">{place.detail}</p>}
+                          </div>
+                        </Link>
+                      );
+                    })}
+                </div>
+              )}
+            </section>
           )}
         </main>
       </div>

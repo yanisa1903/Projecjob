@@ -30,6 +30,12 @@ interface AttractionCardPlace {
   ckanEntityUrl?: string;
   email?: string;
   websites?: string[];
+  ttdType?: number;
+  ttdId?: string;
+  ttdUrl?: string;
+  district?: string;
+  region?: string;
+  isOpen?: boolean | null;
   recommendationReason?: string;
   popularityScore?: number;
 }
@@ -111,6 +117,12 @@ export default function AttractionCard({
     websites: attraction.websites,
     phone,
     favoriteKey: attraction.key,
+    ttdType: attraction.ttdType,
+    ttdId: attraction.ttdId,
+    ttdUrl: attraction.ttdUrl,
+    district: attraction.district,
+    region: attraction.region,
+    isOpen: attraction.isOpen,
   };
   useEffect(() => {
     setOpeningHours(attraction.openingHours || '');
