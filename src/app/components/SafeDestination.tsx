@@ -100,7 +100,7 @@ export default function SafeDestination() {
         {/* Header */}
         <div className="bg-white pt-12 pb-4 px-4 shadow-sm sticky top-0 z-10 md:pt-6">
           <div className="flex items-center gap-3">
-            <a href="/" className="p-2 -ml-2" aria-label="ย้อนกลับ">
+            <a href="/" className="-ml-2 flex h-11 w-11 items-center justify-center rounded-full" aria-label="ย้อนกลับ">
               <ArrowLeft className="w-6 h-6 text-[#1F2E7A]" />
             </a>
             <h1 className="font-semibold text-[#1F2E7A]">Thailand</h1>
@@ -129,7 +129,7 @@ export default function SafeDestination() {
           </div>
 
           {/* PM2.5 Safe Status Card */}
-          <div className="bg-gradient-to-br from-green-500 to-green-600 rounded-2xl p-5 mb-4 text-white shadow-lg">
+          <div className="bg-gradient-to-br from-green-800 to-green-900 rounded-2xl p-5 mb-4 text-white shadow-lg">
             <div className="flex items-center gap-3 mb-4">
               <div className="bg-white/20 rounded-full p-3">
                 <CheckCircle className="w-8 h-8" />
@@ -145,18 +145,18 @@ export default function SafeDestination() {
                 <div>
                   <div className="flex items-center gap-2 mb-1">
                     <Wind className="w-4 h-4" />
-                    <p className="text-xs opacity-80">PM2.5</p>
+                    <p className="text-sm">PM2.5</p>
                   </div>
                   <p className="text-3xl font-bold">{destination.pm25}</p>
-                  <p className="text-xs opacity-80">µg/m³</p>
+                  <p className="text-sm">µg/m³</p>
                 </div>
                 <div>
                   <div className="flex items-center gap-2 mb-1">
                     <CheckCircle className="w-4 h-4" />
-                    <p className="text-xs opacity-80">AQI</p>
+                    <p className="text-sm">AQI</p>
                   </div>
                   <p className="text-3xl font-bold">{destination.aqi}</p>
-                  <p className="text-xs opacity-80">ดัชนีคุณภาพอากาศ</p>
+                  <p className="text-sm">ดัชนีคุณภาพอากาศ</p>
                 </div>
               </div>
             </div>
@@ -175,7 +175,7 @@ export default function SafeDestination() {
               <p className="font-semibold text-center">
                 <CheckCircle className="mr-2 inline h-4 w-4" />แนะนำให้ท่องเที่ยวในพื้นที่นี้
               </p>
-              <p className="text-xs text-center mt-1 opacity-90">
+              <p className="text-sm text-center mt-1">
                 คุณภาพอากาศอยู่ในเกณฑ์ที่ดีและปลอดภัย
               </p>
             </div>
@@ -203,42 +203,42 @@ export default function SafeDestination() {
             <h3 className="font-semibold mb-3 flex items-center gap-2">
               <WeatherIcon className={`h-5 w-5 ${!weather ? 'animate-spin' : ''}`} aria-hidden="true" />
               <span className="flex-1">พยากรณ์อากาศ</span>
-              <span className="text-xs font-normal opacity-80">{showWeatherDetails ? 'ซ่อนรายละเอียด' : 'แตะเพื่อดูรายละเอียด'}</span>
+              <span className="text-sm font-normal">{showWeatherDetails ? 'ซ่อนรายละเอียด' : 'แตะเพื่อดูรายละเอียด'}</span>
             </h3>
             {!weather ? (
-              <div className="mb-3 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">ไม่พบข้อมูลสภาพอากาศแบบเรียลไทม์</div>
+              <div className="mb-3 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">ไม่พบข้อมูลสภาพอากาศแบบเรียลไทม์</div>
             ) : weather.condition === 'thunderstorm' ? (
-              <div className="mb-3 flex items-center gap-2 rounded-lg border border-red-200 bg-red-100 px-3 py-2 text-xs font-semibold text-red-800">
+              <div className="mb-3 flex items-center gap-2 rounded-lg border border-red-200 bg-red-100 px-3 py-2 text-sm font-semibold text-red-800">
                 <AlertTriangle className="h-4 w-4 text-red-600" /> ไม่แนะนำให้เดินทาง คาดว่าจะมีฝนฟ้าคะนอง
               </div>
             ) : (weather.currentRain > 0 || weather.rain[0] > 0) ? (
-              <div className="mb-3 flex items-center gap-2 rounded-lg border border-amber-200 bg-amber-100 px-3 py-2 text-xs font-semibold text-amber-900">
+              <div className="mb-3 flex items-center gap-2 rounded-lg border border-amber-200 bg-amber-100 px-3 py-2 text-sm font-semibold text-amber-900">
                 <AlertTriangle className="h-4 w-4 text-amber-600" /> ควรระวัง คาดว่าจะมีฝนตกวันนี้ เตรียมร่มก่อนเดินทาง
               </div>
             ) : (
-              <div className="mb-3 rounded-lg border border-emerald-200 bg-emerald-100 px-3 py-2 text-xs font-semibold text-emerald-800">อากาศดี เหมาะสำหรับการเดินทาง</div>
+              <div className="mb-3 rounded-lg border border-emerald-200 bg-emerald-100 px-3 py-2 text-sm font-semibold text-emerald-800">อากาศดี เหมาะสำหรับการเดินทาง</div>
             )}
             <div className="grid grid-cols-3 gap-3 text-center">
               <div>
-                <p className={`text-xs mb-1 ${weatherTheme.muted}`}>วันนี้</p>
+                <p className={`text-sm mb-1 ${weatherTheme.muted}`}>วันนี้</p>
                 <p className="text-2xl font-bold">{weather ? `${weather.temperatures[0]}°` : '--'}</p>
-                <div className="flex items-center justify-center gap-1 text-xs mt-1">
+                <div className="flex items-center justify-center gap-1 text-sm mt-1">
                   <Droplets className="w-3 h-3" />
                   <span>{weather ? `${weather.rain[0]}%` : '--'}</span>
                 </div>
               </div>
               <div>
-                <p className={`text-xs mb-1 ${weatherTheme.muted}`}>พรุ่งนี้</p>
+                <p className={`text-sm mb-1 ${weatherTheme.muted}`}>พรุ่งนี้</p>
                 <p className="text-2xl font-bold">{weather ? `${weather.temperatures[1]}°` : '--'}</p>
-                <div className="flex items-center justify-center gap-1 text-xs mt-1">
+                <div className="flex items-center justify-center gap-1 text-sm mt-1">
                   <Droplets className="w-3 h-3" />
                   <span>{weather ? `${weather.rain[1]}%` : '--'}</span>
                 </div>
               </div>
               <div>
-                <p className={`text-xs mb-1 ${weatherTheme.muted}`}>มะรืน</p>
+                <p className={`text-sm mb-1 ${weatherTheme.muted}`}>มะรืน</p>
                 <p className="text-2xl font-bold">{weather ? `${weather.temperatures[2]}°` : '--'}</p>
-                <div className="flex items-center justify-center gap-1 text-xs mt-1">
+                <div className="flex items-center justify-center gap-1 text-sm mt-1">
                   <Droplets className="w-3 h-3" />
                   <span>{weather ? `${weather.rain[2]}%` : '--'}</span>
                 </div>
@@ -247,11 +247,11 @@ export default function SafeDestination() {
             {showWeatherDetails && (
               <div className="mt-4 grid grid-cols-2 gap-3 border-t border-sky-200 pt-3 text-sm">
                 <div>
-                  <p className="text-xs text-sky-700">ฝนที่กำลังตก</p>
+                  <p className="text-sm text-sky-700">ฝนที่กำลังตก</p>
                   <p className="font-semibold">{weather ? `${weather.currentRain.toFixed(1)} มม.` : 'กำลังโหลด...'}</p>
                 </div>
                 <div>
-                  <p className="text-xs text-sky-700">ความเร็วลม</p>
+                  <p className="text-sm text-sky-700">ความเร็วลม</p>
                   <p className="font-semibold">{weather ? `${weather.wind} กม./ชม.` : 'กำลังโหลด...'}</p>
                 </div>
               </div>
@@ -268,7 +268,7 @@ export default function SafeDestination() {
                   <Waves className="w-5 h-5 text-blue-600" />
                   <div>
                     <p className="text-sm font-semibold text-gray-800">ความสูงคลื่น</p>
-                    <p className="text-xs text-gray-600">คลื่นสงบ</p>
+                    <p className="text-sm text-gray-600">คลื่นสงบ</p>
                   </div>
                 </div>
                 <span className="text-lg font-bold text-blue-600">0.5 ม.</span>
@@ -278,7 +278,7 @@ export default function SafeDestination() {
                   <TrendingDown className="w-5 h-5 text-green-600" />
                   <div>
                     <p className="text-sm font-semibold text-gray-800">ความเสี่ยงน้ำท่วม</p>
-                    <p className="text-xs text-gray-600">ไม่มีความเสี่ยง</p>
+                    <p className="text-sm text-gray-600">ไม่มีความเสี่ยง</p>
                   </div>
                 </div>
                 <span className="text-lg font-bold text-green-600">ต่ำ</span>
@@ -294,7 +294,7 @@ export default function SafeDestination() {
               </div>
               <div>
                 <h4 className="font-semibold text-green-800 mb-1">คำแนะนำการท่องเที่ยว</h4>
-                <ul className="text-xs text-green-700 space-y-1">
+                <ul className="text-sm text-green-700 space-y-1">
                   <li>• สภาพอากาศเหมาะสมสำหรับกิจกรรมกลางแจ้ง</li>
                   <li>• ควรใช้ครีมกันแดด SPF 30 ขึ้นไป</li>
                   <li>• เตรียมน้ำดื่มเพียงพอสำหรับท่องเที่ยว</li>

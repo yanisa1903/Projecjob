@@ -24,6 +24,45 @@ const provinceCodes: Record<string, number> = {
   นครศรีธรรมราช: 80, กระบี่: 81, พังงา: 82, ภูเก็ต: 83, สุราษฎร์ธานี: 84, ระนอง: 85, ชุมพร: 86,
   สงขลา: 90, สตูล: 91, ตรัง: 92, พัทลุง: 93, ปัตตานี: 94, ยะลา: 95, นราธิวาส: 96,
 };
+const LOCAL_CACHE_PREFIX = 'ttd-records-v1';
+const LOCAL_CACHE_MAX_AGE_MS = 30 * 24 * 60 * 60 * 1000;
+
+type TtdRecords = TtdPlace[] & { stale?: boolean };
+
+function markFreshness(records: TtdPlace[], stale: boolean): TtdRecords {
+  return Object.assign(records, { stale });
+}
+
+function readLocalRecords(type: TtdType, provinceCode: number): TtdPlace[] | undefined {
+  if (typeof window === 'undefined') return undefined;
+  const key = `${LOCAL_CACHE_PREFIX}:${type}:${provinceCode}`;
+  try {
+    const stored = window.localStorage.getItem(key);
+    if (!stored) return undefined;
+    const value = JSON.parse(stored) as { savedAt?: number; records?: TtdPlace[] };
+    if (!Number.isFinite(value.savedAt) || Date.now() - Number(value.savedAt) > LOCAL_CACHE_MAX_AGE_MS
+      || !Array.isArray(value.records)) {
+      window.localStorage.removeItem(key);
+      return undefined;
+    }
+    return value.records;
+  } catch (error) {
+    console.warn('Unable to read cached TTD records:', error);
+    return undefined;
+  }
+}
+
+function saveLocalRecords(type: TtdType, provinceCode: number, records: TtdPlace[]) {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.setItem(`${LOCAL_CACHE_PREFIX}:${type}:${provinceCode}`, JSON.stringify({
+      savedAt: Date.now(),
+      records,
+    }));
+  } catch (error) {
+    console.warn('Unable to save cached TTD records:', error);
+  }
+}
 
 export const TTD_PROVINCES = THAI_PROVINCES.map((name) => ({
   name,
@@ -52,6 +91,7 @@ export type TtdPage = {
   skip: number;
   limit: number;
   hasMore: boolean;
+  stale: boolean;
 };
 
 type TtdPageResponse = {
@@ -60,6 +100,7 @@ type TtdPageResponse = {
   skip: number;
   limit: number;
   hasMore: boolean;
+  stale: boolean;
 };
 
 function assertTtdType(type: number): asserts type is TtdType {
@@ -94,7 +135,8 @@ export async function fetchTtdPage(
     || !Number.isSafeInteger(response.skip)
     || !Number.isInteger(response.limit)
     || !Number.isSafeInteger(response.total)
-    || typeof response.hasMore !== 'boolean') {
+    || typeof response.hasMore !== 'boolean'
+    || typeof response.stale !== 'boolean') {
     throw new Error('TTD API ส่งรูปแบบข้อมูลไม่ถูกต้อง');
   }
   return response;
@@ -103,15 +145,31 @@ export async function fetchTtdPage(
 export async function fetchTtdRecords(
   type: TtdType,
   options: { provinceCode?: number; signal?: AbortSignal } = {},
-): Promise<TtdPlace[]> {
+): Promise<TtdRecords> {
   const records: TtdPlace[] = [];
+  const provinceCode = options.provinceCode ?? 10;
+  let stale = false;
   let skip = 0;
-  while (true) {
-    const page = await fetchTtdPage(type, { skip, limit: 100, ...options });
-    records.push(...page.records);
-    if (!page.hasMore) return records;
-    if (page.records.length === 0) throw new Error('TTD API แจ้งว่ามีหน้าถัดไปแต่ไม่ส่งข้อมูล');
-    skip += page.records.length;
+  try {
+    while (true) {
+      const page = await fetchTtdPage(type, { skip, limit: 100, ...options });
+      records.push(...page.records);
+      stale ||= page.stale;
+      if (!page.hasMore) {
+        saveLocalRecords(type, provinceCode, records);
+        return markFreshness(records, stale);
+      }
+      if (page.records.length === 0) throw new Error('TTD API แจ้งว่ามีหน้าถัดไปแต่ไม่ส่งข้อมูล');
+      skip += page.records.length;
+    }
+  } catch (error) {
+    if (options.signal?.aborted) throw error;
+    const cachedRecords = readLocalRecords(type, provinceCode);
+    if (cachedRecords) {
+      console.warn('TTD API unavailable; using cached browser records:', error);
+      return markFreshness(cachedRecords, true);
+    }
+    throw error;
   }
 }
 

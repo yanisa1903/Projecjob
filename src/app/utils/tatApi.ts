@@ -144,6 +144,7 @@ function recordsFromResponse(data: TatApiResponse) {
 
 async function fetchTatRecords(limit: number): Promise<TatRecord[]> {
   const response = await fetch(`/api/tat/attraction?number=${limit}&offset=0`);
+  if (response.status === 404) return [];
   if (!response.ok) {
     const body = await response.json().catch(() => null) as { error?: string } | null;
     throw new Error(body?.error || `TAT API request failed: ${response.status}`);
@@ -153,6 +154,7 @@ async function fetchTatRecords(limit: number): Promise<TatRecord[]> {
 
 async function fetchTatDetail(id: string | number): Promise<TatRecord | null> {
   const response = await fetch(`/api/tat/attraction/${encodeURIComponent(String(id))}`);
+  if (response.status === 404) return null;
   if (!response.ok) {
     const body = await response.json().catch(() => null) as { error?: string } | null;
     throw new Error(body?.error || `TAT API detail request failed: ${response.status}`);

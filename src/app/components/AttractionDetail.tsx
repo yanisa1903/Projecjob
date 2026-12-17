@@ -1081,7 +1081,7 @@ export default function AttractionDetail() {
         {/* Header */}
         <div className="sticky top-0 z-10 bg-white px-4 pb-4 pt-12 shadow-sm sm:px-6 lg:px-8">
           <div className="flex items-center gap-3">
-            <a href="/" className="p-2 -ml-2" aria-label="ย้อนกลับ">
+            <a href="/" className="-ml-2 flex h-11 w-11 items-center justify-center rounded-full" aria-label="ย้อนกลับ">
               <ArrowLeft className="w-6 h-6 text-[#1F2E7A]" />
             </a>
             <h1 className="font-semibold text-[#1F2E7A]">Thailand</h1>

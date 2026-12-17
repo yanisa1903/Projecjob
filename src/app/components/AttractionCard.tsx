@@ -150,12 +150,12 @@ export default function AttractionCard({
   }, [attraction.key, attraction.latitude, attraction.longitude, attraction.title, firstImage, imageListKey]);
   const isRecommended = variant === 'recommended';
   const cardClassName = isRecommended
-    ? 'group h-[176px] w-full overflow-hidden rounded-xl border border-slate-100 bg-white shadow-[0_4px_16px_rgba(31,46,122,0.08)] transition-all duration-300 ease-out hover:-translate-y-0.5 hover:shadow-lg'
-    : 'group flex h-32 min-w-0 overflow-hidden rounded-xl border border-slate-100 bg-white shadow-[0_3px_12px_rgba(31,46,122,0.07)] transition-all duration-300 ease-out hover:-translate-y-0.5 hover:shadow-md';
+    ? 'group h-[224px] w-full overflow-hidden rounded-xl border border-slate-100 bg-white shadow-[0_4px_16px_rgba(31,46,122,0.08)] transition-all duration-300 ease-out hover:-translate-y-0.5 hover:shadow-lg'
+    : 'group flex min-h-[148px] min-w-0 overflow-hidden rounded-xl border border-slate-100 bg-white shadow-[0_3px_12px_rgba(31,46,122,0.07)] transition-all duration-300 ease-out hover:-translate-y-0.5 hover:shadow-md';
 
   return (
     <article className={cardClassName}>
-      <div className={`relative ${isRecommended ? 'h-[88px] overflow-hidden' : 'h-full w-28 shrink-0 overflow-hidden sm:w-32'}`}>
+      <div className={`relative ${isRecommended ? 'h-28 overflow-hidden' : 'min-h-[148px] w-28 shrink-0 overflow-hidden sm:w-32'}`}>
         <Link to={route} state={placeState} aria-label={`ดูรายละเอียด ${attraction.title}`}>
           {placeImages[0] ? (
             <img
@@ -167,8 +167,9 @@ export default function AttractionCard({
               }}
             />
           ) : (
-            <div className="flex h-full w-full items-center justify-center bg-gradient-to-br from-sky-50 to-blue-100 text-blue-300" aria-label={`ไม่มีรูปภาพสำหรับ${attraction.title}`}>
+            <div role="img" aria-label={`ไม่มีรูปภาพสำหรับ${attraction.title}`} className="flex h-full w-full flex-col items-center justify-center gap-1 bg-gradient-to-br from-sky-50 to-blue-100 text-blue-500">
               <Compass className="h-8 w-8" aria-hidden="true" />
+              <span className="text-xs font-medium">ไม่มีรูปภาพ</span>
             </div>
           )}
         </Link>
@@ -186,7 +187,7 @@ export default function AttractionCard({
           type="button"
           onClick={onToggleFavorite}
           className={`absolute right-3 top-3 flex items-center justify-center rounded-full bg-white/95 text-slate-600 shadow-md transition hover:scale-105 hover:text-rose-500 ${
-            isRecommended ? 'h-8 w-8' : 'right-2 top-2 h-7 w-7'
+            isRecommended ? 'h-11 w-11' : 'right-2 top-2 h-11 w-11'
           }`}
           aria-label={isFavorite ? `นำ${attraction.title}ออกจากรายการโปรด` : `บันทึก${attraction.title}เป็นรายการโปรด`}
           aria-pressed={isFavorite}
@@ -194,9 +195,9 @@ export default function AttractionCard({
           <Heart className={`${isRecommended ? 'h-4 w-4' : 'h-3.5 w-3.5'} ${isFavorite ? 'fill-rose-500 text-rose-500' : ''}`} />
         </button>
       </div>
-      <Link to={route} state={placeState} className={`block min-w-0 ${isRecommended ? 'flex h-[88px] flex-col justify-center gap-0.5 px-2.5 py-1' : 'flex h-full min-w-0 flex-1 flex-col justify-center gap-1 overflow-hidden p-2.5'}`}>
+      <Link to={route} state={placeState} className={`block min-w-0 ${isRecommended ? 'flex h-28 flex-col justify-center gap-1 px-3 py-2' : 'flex min-h-[148px] min-w-0 flex-1 flex-col justify-center gap-1 overflow-hidden p-2.5'}`}>
         <div className="flex min-w-0 items-center justify-between gap-2">
-          <h3 className={`line-clamp-1 min-w-0 font-bold text-[#1F2E7A] ${isRecommended ? 'text-xs' : 'text-xs transition-colors group-hover:text-blue-700'}`}>
+          <h3 className={`line-clamp-2 min-w-0 font-bold leading-snug text-[#1F2E7A] ${isRecommended ? 'text-sm' : 'text-sm transition-colors group-hover:text-blue-700'}`}>
             {attraction.title}
           </h3>
           <ChevronRight className="h-4 w-4 shrink-0 text-[#1F2E7A]" aria-hidden="true" />
@@ -204,14 +205,14 @@ export default function AttractionCard({
         {isRecommended ? (
           <>
             {attraction.province ? (
-              <p className="inline-flex min-w-0 items-center gap-1 text-[10px] text-slate-500">
+              <p className="inline-flex min-w-0 items-center gap-1 text-xs text-slate-600">
                 <MapPin className="h-3 w-3 shrink-0 text-[#1F2E7A]" />
                 <span className="truncate">{attraction.province}</span>
               </p>
-            ) : attraction.ckanKind ? <span className="text-[10px] text-slate-400">ไม่มีข้อมูลจังหวัด</span> : null}
+            ) : attraction.ckanKind ? <span className="text-xs text-slate-500">ไม่มีข้อมูลจังหวัด</span> : null}
             {openingHours.trim() && (
               <p
-                className="inline-flex min-w-0 items-center gap-1 text-[9px] leading-tight text-slate-500"
+                className="inline-flex min-w-0 items-center gap-1 text-[11px] leading-tight text-slate-600"
                 title={`เวลาเปิด-ปิด: ${openingHours}`}
               >
                 <Clock className="h-3 w-3 shrink-0 text-[#1F2E7A]" />
@@ -219,12 +220,12 @@ export default function AttractionCard({
               </p>
             )}
             {phone.trim() && (
-              <p className="inline-flex min-w-0 items-center gap-1 text-[9px] leading-tight text-slate-500">
+              <p className="inline-flex min-w-0 items-center gap-1 text-[11px] leading-tight text-slate-600">
                 <Phone className="h-3 w-3 shrink-0 text-[#1F2E7A]" />
                 <span className="truncate">{phone}</span>
               </p>
             )}
-            <div className="flex min-w-0 items-center justify-between gap-2 text-[10px] text-slate-500">
+            <div className="flex min-w-0 items-center justify-between gap-2 text-xs text-slate-600">
               {reviewsLoading ? (
                 <span className="h-3 w-14 animate-pulse rounded bg-slate-100" aria-label="กำลังโหลดรีวิว" />
               ) : typeof review?.rating === 'number' || typeof attraction.rating === 'number' ? (

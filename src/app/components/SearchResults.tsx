@@ -111,33 +111,33 @@ function PlaceSearchCard({
     <button
       type="button"
       onClick={onSelect}
-      className="block overflow-hidden rounded-2xl border border-sky-100 bg-white text-left shadow-sm transition-shadow hover:shadow-lg"
+      className="block min-h-11 w-full overflow-hidden rounded-2xl border border-sky-100 bg-white text-left shadow-sm transition-shadow hover:shadow-lg"
     >
       <div className="h-40 bg-gradient-to-br from-sky-100 to-blue-100">
         <div className="flex h-full items-center justify-center text-sky-300"><MapPin className="h-10 w-10" /></div>
       </div>
       <div className="p-4">
         <div className="flex items-start justify-between gap-3">
-          <h3 className="mb-1 font-semibold text-sky-950">{place.name}</h3>
+          <h3 className="mb-1 text-lg font-semibold leading-snug text-sky-950">{place.name}</h3>
           <ExternalLink className="h-4 w-4 shrink-0 text-gray-400" />
         </div>
         <div className="mb-2 flex items-center gap-2">
           <MapPin className="h-3 w-3 shrink-0 text-gray-400" />
-          <span className="text-xs text-slate-500">{place.address}</span>
+          <span className="text-sm leading-relaxed text-slate-600">{place.address}</span>
         </div>
         {distance !== null && (
-          <p className="mb-2 text-xs text-slate-500">
+          <p className="mb-2 text-sm text-slate-600">
             จากคุณ {distance < 1 ? `${Math.round(distance * 1000)} ม.` : `${distance.toFixed(1)} กม.`}
           </p>
         )}
         {details?.openingHours && (
-          <p className="mb-2 inline-flex items-center gap-1 text-xs text-slate-600">
+          <p className="mb-2 inline-flex items-center gap-1 text-sm text-slate-700">
             <Clock className="h-3 w-3 shrink-0" />
             <span className="line-clamp-1">{details.openingHours.replace(/\s*;\s*/g, ' · ')}</span>
           </p>
         )}
         {details?.phone && (
-          <p className="mb-2 inline-flex items-center gap-1 text-xs text-slate-600">
+          <p className="mb-2 inline-flex items-center gap-1 text-sm text-slate-700">
             <Phone className="h-3 w-3 shrink-0" />
             <span>{details.phone}</span>
           </p>
@@ -250,6 +250,7 @@ export default function SearchResults() {
   const [ttdPlaces, setTtdPlaces] = useState<TtdPlace[]>([]);
   const [ttdLoading, setTtdLoading] = useState(false);
   const [ttdError, setTtdError] = useState('');
+  const [ttdStale, setTtdStale] = useState(false);
 
   useEffect(() => setSearchInput(query), [query]);
   useEffect(() => {
@@ -325,6 +326,7 @@ export default function SearchResults() {
     })
       .then((records) => {
         if (controller.signal.aborted) return;
+        setTtdStale(Boolean(records.stale));
         const searchTerm = mode === 'province' ? '' : (mode === 'category' ? category || query : query)
           .replace(/^สถานที่ท่องเที่ยว\s*/i, '').trim().toLocaleLowerCase('th');
         const selectedProvince = TTD_PROVINCES.find((item) => item.code === ttdProvinceCode)?.name;
@@ -339,6 +341,7 @@ export default function SearchResults() {
       })
       .catch((cause: unknown) => {
         if (!controller.signal.aborted) {
+          setTtdStale(false);
           setTtdError(cause instanceof Error ? cause.message : 'ไม่สามารถโหลดข้อมูลจาก TTD API ได้');
           setTtdPlaces([]);
         }
@@ -449,7 +452,7 @@ export default function SearchResults() {
       <div className="app-shell shadow-xl lg:shadow-none">
         <div className="sticky top-0 z-10 border-b border-sky-100 bg-gradient-to-br from-white via-sky-50 to-blue-50 px-4 pb-5 pt-12 shadow-sm md:pt-6">
           <div className="mb-4 flex items-center gap-3">
-            <button type="button" onClick={() => navigate(-1)} className="-ml-2 p-2" aria-label="ย้อนกลับ">
+            <button type="button" onClick={() => navigate(-1)} className="-ml-2 flex h-11 w-11 items-center justify-center rounded-full" aria-label="ย้อนกลับ">
               <ArrowLeft className="h-6 w-6 text-[#1F2E7A]" />
             </button>
             <h1 className="font-semibold text-[#1F2E7A]">Thailand</h1>
@@ -461,7 +464,7 @@ export default function SearchResults() {
             onExplore={(option) => goToSearch(option.label, option.kind, option)}
             onSearch={(text) => goToSearch(text)}
             placeholder="ค้นหาสถานที่ใดก็ได้ในประเทศไทย"
-            inputClassName="w-full rounded-xl border border-sky-100 bg-white py-3 pl-4 pr-11 text-sm shadow-sm focus:outline-none focus:ring-2 focus:ring-sky-300"
+            inputClassName="w-full rounded-xl border border-sky-100 bg-white py-3 pl-4 pr-14 text-base shadow-sm placeholder:text-slate-600 focus:outline-none focus:ring-2 focus:ring-sky-300"
             searchButtonClassName="right-2 p-1 text-gray-400 hover:bg-transparent hover:text-blue-700"
             dropdownClassName="rounded-xl"
           />
@@ -605,6 +608,7 @@ export default function SearchResults() {
                   </label>
                 </div>
                 {ttdLoading && <p className="mt-2 text-xs text-sky-700" role="status">กำลังโหลดข้อมูล TTD ทุกหน้า…</p>}
+                {ttdStale && <p className="mt-2 text-xs text-amber-700" role="status">กำลังแสดงข้อมูลที่บันทึกไว้ เนื่องจาก TTD API ไม่พร้อมใช้งานชั่วคราว</p>}
                 {ttdError && <p className="mt-2 text-xs text-amber-700" role="alert">โหลดข้อมูล TTD ไม่สำเร็จ · {ttdError}</p>}
               </div>
               {!ttdLoading && !ttdError && uniqueTtdPlaces.length === 0 && (

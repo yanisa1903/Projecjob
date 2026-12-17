@@ -359,6 +359,7 @@ export default function HomePage() {
   const [ttdPlaces, setTtdPlaces] = useState<TtdPlace[]>([]);
   const [ttdPlacesLoaded, setTtdPlacesLoaded] = useState(false);
   const [ttdPlacesError, setTtdPlacesError] = useState('');
+  const [ttdPlacesStale, setTtdPlacesStale] = useState(false);
   const [attractionsLoading, setAttractionsLoading] = useState(true);
   const [attractionsError, setAttractionsError] = useState('');
   const [popularitySignals, setPopularitySignals] = useState<Record<string, {
@@ -582,7 +583,10 @@ export default function HomePage() {
     const controller = new AbortController();
     fetchTtdRecords(1, { signal: controller.signal })
       .then((records) => {
-        if (!controller.signal.aborted) setTtdPlaces(records);
+        if (!controller.signal.aborted) {
+          setTtdPlaces(records);
+          setTtdPlacesStale(Boolean(records.stale));
+        }
       })
       .catch((error: unknown) => {
         if (!controller.signal.aborted) {
@@ -1402,11 +1406,11 @@ export default function HomePage() {
       <div className="flex items-center justify-between gap-2">
         <div className="flex min-w-0 items-center gap-1.5">
           <MapPinned className={`h-3.5 w-3.5 shrink-0 ${alertCardColors.text}`} />
-          <h2 className={`truncate text-[11px] font-bold ${alertCardColors.text}`}>
+          <h2 className={`truncate text-xs font-bold ${alertCardColors.text}`}>
             {alertLocation ? `จังหวัด${alertLocation.province} ตอนนี้` : 'สภาพอากาศตำแหน่งปัจจุบัน'}
           </h2>
         </div>
-        <span className={`inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-1 text-[9px] font-bold text-white ${alertCardColors.icon}`}>
+        <span className={`inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-1 text-xs font-bold text-white ${alertCardColors.icon}`}>
           {regionalAlertIsDanger ? <AlertTriangle className="h-3 w-3" /> : <AlertCircle className="h-3 w-3" />}
           {displayedRegionalAlertLoading && !displayedRegionalAlert
             ? 'กำลังตรวจสอบ'
@@ -1426,23 +1430,23 @@ export default function HomePage() {
             : temperatureWeatherLoading ? '…' : 'ไม่มีข้อมูล'}
         </p>
         <div className="min-w-0 flex-1 text-right">
-          <p className={`truncate text-[11px] font-medium ${alertCardColors.text}`}>
+          <p className={`truncate text-sm font-medium ${alertCardColors.text}`}>
             {displayedRegionalAlert?.weatherDescription || (displayedRegionalAlertLoading ? 'กำลังโหลดข้อมูล' : 'ไม่มีข้อมูลสภาพอากาศ')}
           </p>
-          <p className={`mt-0.5 text-[9px] ${alertCardColors.detail}`}>
+          <p className={`mt-0.5 text-xs ${alertCardColors.detail}`}>
             {temperatureWeather ? temperatureWeather.source : temperatureWeatherLoading ? 'กำลังโหลดอุณหภูมิ…' : 'ไม่มีข้อมูลอุณหภูมิ'}
           </p>
         </div>
       </div>
 
-      <div className={`mt-2 grid grid-cols-2 gap-x-2 gap-y-1 border-t border-slate-300/50 pt-2 text-[10px] ${alertCardColors.detail}`}>
+      <div className={`mt-2 grid grid-cols-2 gap-x-2 gap-y-1 border-t border-slate-300/50 pt-2 text-xs ${alertCardColors.detail}`}>
         <p className="inline-flex items-center gap-1"><CloudRain className="h-3 w-3 shrink-0" />ฝน {displayedRegionalAlert?.rainProbability != null ? `${Math.round(displayedRegionalAlert.rainProbability)}%` : 'ไม่มีข้อมูล'}</p>
         <p className="inline-flex items-center gap-1"><Activity className="h-3 w-3 shrink-0" />PM2.5 {displayedRegionalAlert?.pm25 != null ? `${displayedRegionalAlert.pm25.toFixed(1)} µg/m³` : 'ไม่มีข้อมูล'}</p>
         <p className="inline-flex items-center gap-1"><Wind className="h-3 w-3 shrink-0" />ลม {displayedRegionalAlert?.windSpeed != null ? `${Math.round(displayedRegionalAlert.windSpeed)} กม./ชม.` : 'ไม่มีข้อมูล'}</p>
         <p className="inline-flex items-center gap-1"><Droplets className="h-3 w-3 shrink-0" />ความชื้น {displayedRegionalAlert?.humidity != null ? `${Math.round(displayedRegionalAlert.humidity)}%` : 'ไม่มีข้อมูล'}</p>
       </div>
 
-      <div className={`mt-2 flex items-start justify-between gap-2 border-t border-slate-300/50 pt-1.5 text-[9px] leading-snug ${alertCardColors.detail}`}>
+      <div className={`mt-2 flex flex-wrap items-start justify-between gap-2 border-t border-slate-300/50 pt-1.5 text-xs leading-snug ${alertCardColors.detail}`}>
         <p className="min-w-0">
           {displayedRegionalAlertLoading && !displayedRegionalAlert
             ? 'กำลังตรวจสอบข้อมูลล่าสุด…'
@@ -1530,7 +1534,7 @@ export default function HomePage() {
               <Link
                 to="/favorites"
                 aria-label={`รายการโปรด ${favoriteIds.length} สถานที่`}
-                className="relative flex h-10 items-center justify-center gap-2 rounded-full px-2 text-[#1F2E7A] transition hover:bg-blue-50 sm:px-3"
+                className="relative flex h-11 min-w-11 items-center justify-center gap-2 rounded-full px-2 text-[#1F2E7A] transition hover:bg-blue-50 sm:px-3"
               >
                 <Heart className="h-4 w-4" />
                 <span className="hidden text-sm font-medium xl:inline">รายการโปรด</span>
@@ -1558,7 +1562,7 @@ export default function HomePage() {
                   <h1 className="mt-3 text-[clamp(2.1rem,5vw,3.6rem)] font-black leading-tight tracking-tight text-white">
                     ประเทศไทย รอให้คุณออกไปค้นพบ
                   </h1>
-                  <p className="mt-3 max-w-xl text-sm leading-relaxed text-white/90 sm:text-base">
+                  <p className="mt-3 max-w-xl text-base leading-relaxed text-white/90">
                    ให้ทุกวันหยุดกลายเป็นช่วงเวลาพิเศษ ด้วยการค้นพบสถานที่ใหม่ๆ ทั่วประเทศไทยวางแผนวันเดินทาง เช็กสภาพอากาศ แล้วออกไปสร้างความทรงจำดีๆ ในทุกเส้นทาง
                   </p>
                 </div>
@@ -1577,7 +1581,7 @@ export default function HomePage() {
                     onPlaceSelect={handlePlaceSelect}
                     onExplore={handleExploreOption}
                     onSearch={handleTextSearch}
-                    inputClassName="h-11 w-full rounded-xl border-0 bg-slate-50 px-4 pr-12 text-sm text-slate-700 outline-none ring-1 ring-transparent placeholder:text-slate-400 focus:bg-white focus:ring-blue-200"
+                    inputClassName="h-11 w-full rounded-xl border-0 bg-slate-50 px-4 pr-14 text-base text-slate-700 outline-none ring-1 ring-transparent placeholder:text-slate-500 focus:bg-white focus:ring-blue-200"
                     searchButtonClassName="flex h-9 w-9 items-center justify-center rounded-full bg-[#0754A5] p-0 text-white shadow-sm transition hover:bg-[#1F2E7A]"
                     dropdownClassName="max-h-72 rounded-2xl py-1"
                     containerClassName="min-w-0"
@@ -1609,7 +1613,7 @@ export default function HomePage() {
                     onClick={() => searchQuery.trim()
                       ? handleTextSearch(searchQuery)
                       : document.getElementById('recommended-attractions')?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
-                    className="inline-flex h-11 items-center justify-center gap-2 rounded-xl bg-[#0754A5] px-5 text-sm font-bold text-white transition hover:bg-[#1F2E7A]"
+                    className="inline-flex h-11 items-center justify-center gap-2 rounded-xl bg-[#0754A5] px-5 text-base font-bold text-white transition hover:bg-[#1F2E7A]"
                   >
                     <Search className="h-4 w-4" /> ค้นหา
                   </button>
@@ -1774,12 +1778,12 @@ export default function HomePage() {
                     type="button"
                     onClick={() => setSelectedCategory((current) => current === category ? 'ทั้งหมด' : category)}
                     aria-pressed={selectedCategory === category}
-                    className={`flex min-h-[clamp(76px,8vw,94px)] min-w-0 flex-col items-center justify-center gap-1.5 rounded-2xl border bg-white px-1.5 py-2 text-xs font-semibold shadow-[0_3px_14px_rgba(31,46,122,0.06)] transition hover:-translate-y-0.5 hover:shadow-md sm:gap-2 sm:px-2 sm:py-3 sm:text-sm ${selectedCategory === category ? 'border-blue-300 ring-2 ring-blue-100' : 'border-slate-100'}`}
+                    className={`flex min-h-[clamp(76px,8vw,94px)] min-w-0 flex-col items-center justify-center gap-1.5 rounded-2xl border bg-white px-1.5 py-2 text-sm font-semibold shadow-[0_3px_14px_rgba(31,46,122,0.06)] transition hover:-translate-y-0.5 hover:shadow-md sm:gap-2 sm:px-2 sm:py-3 ${selectedCategory === category ? 'border-blue-300 ring-2 ring-blue-100' : 'border-slate-100'}`}
                   >
                     <span className={`flex h-9 w-9 items-center justify-center rounded-xl sm:h-10 sm:w-10 ${categoryColors[index]}`}>
                       <CategoryIcon className="h-4 w-4 sm:h-5 sm:w-5" />
                     </span>
-                    <span className="truncate text-slate-700">{category}</span>
+                    <span className="text-center leading-tight text-slate-800">{category}</span>
                   </button>
                 );
               })}
@@ -1804,7 +1808,7 @@ export default function HomePage() {
                   type="button"
                   aria-label="เลื่อนสถานที่แนะนำไปทางซ้าย"
                   onClick={() => recommendedTrackRef.current?.scrollBy({ left: -480, behavior: 'smooth' })}
-                  className="flex h-9 w-9 items-center justify-center rounded-full border border-slate-200 bg-white text-blue-700 shadow-sm transition hover:border-blue-300 hover:bg-blue-50"
+                  className="flex h-11 w-11 items-center justify-center rounded-full border border-slate-200 bg-white text-blue-700 shadow-sm transition hover:border-blue-300 hover:bg-blue-50"
                 >
                   <ChevronLeft className="h-4 w-4" />
                 </button>
@@ -1812,7 +1816,7 @@ export default function HomePage() {
                   type="button"
                   aria-label="เลื่อนสถานที่แนะนำไปทางขวา"
                   onClick={() => recommendedTrackRef.current?.scrollBy({ left: 480, behavior: 'smooth' })}
-                  className="flex h-9 w-9 items-center justify-center rounded-full border border-slate-200 bg-white text-blue-700 shadow-sm transition hover:border-blue-300 hover:bg-blue-50"
+                  className="flex h-11 w-11 items-center justify-center rounded-full border border-slate-200 bg-white text-blue-700 shadow-sm transition hover:border-blue-300 hover:bg-blue-50"
                 >
                   <ChevronRight className="h-4 w-4" />
                 </button>
@@ -1827,6 +1831,11 @@ export default function HomePage() {
               {ttdPlacesError && (
                 <p className="w-full shrink-0 text-xs text-amber-700" role="status">
                   โหลดข้อมูล Thailand Tourism Directory ไม่สำเร็จ: {ttdPlacesError}
+                </p>
+              )}
+              {ttdPlacesStale && (
+                <p className="w-full shrink-0 text-xs text-amber-700" role="status">
+                  กำลังแสดงข้อมูล TTD ที่บันทึกไว้ชั่วคราว เนื่องจาก API ตอบกลับไม่สำเร็จ
                 </p>
               )}
               {attractionsLoading && sourceAttractions.length === 0 ? (

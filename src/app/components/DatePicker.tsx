@@ -32,7 +32,8 @@ export default function DatePicker({ placeholder, selected, onSelect, minDate, m
         <button
           type="button"
           disabled={disabled}
-          className="w-full min-h-11 text-left pl-3 pr-8 py-2.5 bg-gray-100 rounded-lg text-xs focus:outline-none focus:ring-2 focus:ring-[#1F2E7A] relative disabled:cursor-not-allowed disabled:opacity-60"
+          aria-label={placeholder}
+          className="relative min-h-11 w-full rounded-lg bg-gray-100 py-2.5 pl-3 pr-10 text-left text-base focus:outline-none focus:ring-2 focus:ring-[#1F2E7A] disabled:cursor-not-allowed disabled:opacity-60"
         >
           {selected ? format(selected, 'd MMM yyyy', { locale: th }) : placeholder}
           <CalendarIcon className="absolute right-2 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
@@ -75,8 +76,8 @@ export default function DatePicker({ placeholder, selected, onSelect, minDate, m
               justify-content: space-between;
             }
             .rdp-nav_button {
-              width: 32px;
-              height: 32px;
+              width: 44px;
+              height: 44px;
               border-radius: 8px;
               display: flex;
               align-items: center;
@@ -90,7 +91,7 @@ export default function DatePicker({ placeholder, selected, onSelect, minDate, m
               background-color: #F5F6FA;
             }
             .rdp-head_cell {
-              font-size: 12px;
+              font-size: 14px;
               font-weight: 600;
               color: #666;
               text-transform: uppercase;
@@ -102,7 +103,9 @@ export default function DatePicker({ placeholder, selected, onSelect, minDate, m
               width: 100%;
               height: 100%;
               border-radius: 8px;
-              font-size: 13px;
+              min-width: 0;
+              min-height: 44px;
+              font-size: 15px;
               border: none;
               background: transparent;
               cursor: pointer;

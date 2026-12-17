@@ -119,7 +119,7 @@ export default function RiskAlert() {
         {/* Header */}
         <div className="bg-white pt-12 pb-4 px-4 shadow-sm sticky top-0 z-10 md:pt-6">
           <div className="flex items-center gap-3">
-            <a href="/" className="p-2 -ml-2" aria-label="ย้อนกลับ">
+            <a href="/" className="-ml-2 flex h-11 w-11 items-center justify-center rounded-full" aria-label="ย้อนกลับ">
               <ArrowLeft className="w-6 h-6 text-[#1F2E7A]" />
             </a>
             <h1 className="font-semibold text-[#1F2E7A]">Thailand</h1>
@@ -164,18 +164,18 @@ export default function RiskAlert() {
                 <div>
                   <div className="flex items-center gap-2 mb-1">
                     <Wind className="w-4 h-4" />
-                    <p className="text-xs opacity-80">PM2.5</p>
+                    <p className="text-sm">PM2.5</p>
                   </div>
                   <p className="text-3xl font-bold">{currentAttraction.pm25}</p>
-                  <p className="text-xs opacity-80">µg/m³</p>
+                  <p className="text-sm">µg/m³</p>
                 </div>
                 <div>
                   <div className="flex items-center gap-2 mb-1">
                     <Activity className="w-4 h-4" />
-                    <p className="text-xs opacity-80">AQI</p>
+                    <p className="text-sm">AQI</p>
                   </div>
                   <p className="text-3xl font-bold">{currentAttraction.aqi}</p>
-                  <p className="text-xs opacity-80">ดัชนีคุณภาพอากาศ</p>
+                  <p className="text-sm">ดัชนีคุณภาพอากาศ</p>
                 </div>
               </div>
             </div>
@@ -208,7 +208,7 @@ export default function RiskAlert() {
               </div>
               <div>
                 <h4 className="font-semibold text-orange-800 mb-1">คำแนะนำด้านสุขภาพ</h4>
-                <ul className="text-xs text-orange-700 space-y-1">
+                <ul className="text-sm text-orange-700 space-y-1">
                   <li>• สวมหน้ากากอนามัย หากจำเป็นต้องออกไป</li>
                   <li>• หลีกเลี่ยงกิจกรรมกลางแจ้งที่หนักหน่วง</li>
                   <li>• ปิดหน้าต่างและประตูให้สนิท</li>

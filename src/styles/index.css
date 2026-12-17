@@ -15,6 +15,11 @@ html, body {
 	box-sizing: border-box;
 }
 
+*:focus-visible {
+	outline: 3px solid #0754A5;
+	outline-offset: 2px;
+}
+
 @layer components {
 	.app-shell {
 		min-height: 100vh;

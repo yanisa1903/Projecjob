@@ -4,6 +4,23 @@ const TTD_API_URL = 'https://api.thailandtourismdirectory.go.th/openapi/read';
 const REQUEST_TIMEOUT_MS = 15_000;
 const MAX_LIMIT = 100;
 const VALID_TYPES = new Set([1, 2, 3, 4, 5, 6]);
+const CACHE_TTL_MS = 15 * 60 * 1000;
+const STALE_CACHE_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+const MAX_CACHE_ENTRIES = 200;
+const responseCache = new Map();
+const pendingRequests = new Map();
+
+function cacheKey(options) {
+  return `${options.type}:${options.provinceCode}:${options.skip}:${options.limit}`;
+}
+
+function cacheResponse(key, value) {
+  responseCache.delete(key);
+  responseCache.set(key, { value, savedAt: Date.now() });
+  if (responseCache.size > MAX_CACHE_ENTRIES) {
+    responseCache.delete(responseCache.keys().next().value);
+  }
+}
 
 function sendJson(response, statusCode, value) {
   response.statusCode = statusCode;
@@ -105,7 +122,7 @@ function requestOptions(url) {
   return { type, skip, limit, provinceCode };
 }
 
-async function requestTtd({ apiKey, secretKey, ...options }) {
+async function requestTtdOnce({ apiKey, secretKey, ...options }) {
   if (!apiKey || !secretKey) {
     const error = new Error('ยังไม่ได้ตั้งค่า MOTS_API_KEY และ MOTS_SECRET_KEY ใน environment ของเซิร์ฟเวอร์');
     error.statusCode = 503;
@@ -140,11 +157,13 @@ async function requestTtd({ apiKey, secretKey, ...options }) {
     if (!upstream.ok) {
       const error = new Error(`TTD API ปฏิเสธคำขอ (HTTP ${upstream.status})`);
       error.statusCode = 502;
+      error.retryable = upstream.status >= 500;
       throw error;
     }
     if (payload?.status === 'error') {
       const error = new Error(`TTD API ปฏิเสธคำขอ: ${text(payload.msg) || 'ตรวจสอบ credentials และพารามิเตอร์'}`);
       error.statusCode = 502;
+      error.retryable = false;
       throw error;
     }
     const rawRecords = findRecords(payload);
@@ -158,6 +177,49 @@ async function requestTtd({ apiKey, secretKey, ...options }) {
   } finally {
     clearTimeout(timeout);
   }
+}
+
+async function requestTtd(options) {
+  let lastError;
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    try {
+      return await requestTtdOnce(options);
+    } catch (error) {
+      lastError = error;
+      if (error.retryable === false || error.statusCode === 503 || attempt === 2) throw error;
+      await new Promise((resolve) => setTimeout(resolve, 300 * (2 ** attempt)));
+    }
+  }
+  throw lastError;
+}
+
+async function loadTtdPage(options, env) {
+  const key = cacheKey(options);
+  const cached = responseCache.get(key);
+  if (cached && Date.now() - cached.savedAt < CACHE_TTL_MS) {
+    return { ...cached.value, stale: false };
+  }
+
+  const pending = pendingRequests.get(key);
+  if (pending) return pending;
+
+  const request = (async () => {
+    try {
+      const value = await requestTtd({ ...options, apiKey: env.MOTS_API_KEY, secretKey: env.MOTS_SECRET_KEY });
+      cacheResponse(key, value);
+      return { ...value, stale: false };
+    } catch (error) {
+      if (cached && Date.now() - cached.savedAt < STALE_CACHE_TTL_MS) {
+        console.warn('TTD API unavailable; serving a previously cached page:', error.message);
+        return { ...cached.value, stale: true };
+      }
+      throw error;
+    } finally {
+      pendingRequests.delete(key);
+    }
+  })();
+  pendingRequests.set(key, request);
+  return request;
 }
 
 export async function handleTtdApi(request, response, env = process.env) {
@@ -197,7 +259,7 @@ export async function handleTtdApi(request, response, env = process.env) {
       }
       let skip = 0;
       while (true) {
-        const page = await requestTtd({ ...options, skip, limit: MAX_LIMIT, apiKey: env.MOTS_API_KEY, secretKey: env.MOTS_SECRET_KEY });
+        const page = await loadTtdPage({ ...options, skip, limit: MAX_LIMIT }, env);
         const record = page.records.find((item) => item.id === id);
         if (record) {
           sendJson(response, 200, { record });
@@ -209,21 +271,19 @@ export async function handleTtdApi(request, response, env = process.env) {
       sendJson(response, 404, { error: 'ไม่พบข้อมูลสถานที่ใน TTD API' });
       return;
     }
-    const page = await requestTtd({
-      ...options,
-      apiKey: env.MOTS_API_KEY,
-      secretKey: env.MOTS_SECRET_KEY,
-    });
     if (route === 'test') {
+      const page = await requestTtd({ ...options, apiKey: env.MOTS_API_KEY, secretKey: env.MOTS_SECRET_KEY });
       sendJson(response, 200, { ok: true, message: 'เชื่อมต่อ TTD API สำเร็จ', recordCount: page.records.length });
       return;
     }
+    const page = await loadTtdPage(options, env);
     sendJson(response, 200, {
       records: page.records,
       total: page.total,
       skip: options.skip,
       limit: options.limit,
       hasMore: options.skip + page.records.length < page.total,
+      stale: page.stale,
     });
   } catch (error) {
     const timedOut = error.name === 'AbortError';
