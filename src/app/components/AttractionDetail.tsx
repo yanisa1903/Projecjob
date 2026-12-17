@@ -13,7 +13,7 @@ import { describeWeatherCode, fetchTripForecast, getForecastLastDateString, MAX_
 import { usePlaceReviews } from '../hooks/usePlaceReviews';
 import { fetchTatPlace, type TatAttraction } from '../utils/tatApi';
 import { fetchCkanRecord, type CkanPlace, type CkanResourceKind } from '../services/ckanApi';
-import { fetchTtdRecord, type TtdPlace, type TtdType } from '../services/ttdApi';
+import { fetchTtdRecord, fetchTtdRecords, TTD_PROVINCES, type TtdPlace, type TtdType } from '../services/ttdApi';
 import { normalizePlaceHighlights } from '../utils/placeHighlights';
 
 type NearbyPlace = {
@@ -139,6 +139,10 @@ function getShortPlaceDescription(description: string, maxLength = 110) {
   return `${shortened}…`;
 }
 
+function normalizePlaceName(value: string) {
+  return value.toLocaleLowerCase('th').normalize('NFC').replace(/[\s\p{P}\p{S}]+/gu, '');
+}
+
 function distanceInKm(from: { latitude: number; longitude: number }, to: { latitude: number; longitude: number }) {
   const radians = (value: number) => (value * Math.PI) / 180;
   const latitudeDelta = radians(to.latitude - from.latitude);
@@ -217,6 +221,9 @@ export default function AttractionDetail() {
   const [ttdPlace, setTtdPlace] = useState<TtdPlace | null>(null);
   const [ttdPlaceLoading, setTtdPlaceLoading] = useState(false);
   const [ttdPlaceError, setTtdPlaceError] = useState('');
+  const [matchedTtdPlace, setMatchedTtdPlace] = useState<TtdPlace | null>(null);
+  const [ttdLookupLoading, setTtdLookupLoading] = useState(false);
+  const [ttdLookupError, setTtdLookupError] = useState('');
   useEffect(() => {
     if (!id?.startsWith('place-')) {
       setGooglePlace(null);
@@ -361,6 +368,66 @@ export default function AttractionDetail() {
               favoriteKey: `ttd-${activeTtdPlace.type}-${activeTtdPlace.id}`,
             }
         : routeState;
+  const routeSearchParams = new URLSearchParams(routeLocation.search);
+  useEffect(() => {
+    const title = locationState?.title
+      || activeGooglePlace?.name
+      || routeSearchParams.get('q')
+      || '';
+    const provinceName = locationState?.province
+      || googleProvince
+      || routeSearchParams.get('province')
+      || getProvince(locationState?.location || activeGooglePlace?.address || '');
+    const normalizedProvince = normalizePlaceName(provinceName.replace(/^จังหวัด/, ''));
+    const province = TTD_PROVINCES.find((item) => normalizePlaceName(item.name) === normalizedProvince);
+
+    if (ckanRoute || ttdRoute || !title || !province) {
+      setMatchedTtdPlace(null);
+      setTtdLookupLoading(false);
+      setTtdLookupError('');
+      return;
+    }
+
+    const controller = new AbortController();
+    setMatchedTtdPlace(null);
+    setTtdLookupLoading(true);
+    setTtdLookupError('');
+    fetchTtdRecords(1, { provinceCode: province.code, signal: controller.signal })
+      .then((records) => {
+        if (controller.signal.aborted) return;
+        const normalizedTitle = normalizePlaceName(title);
+        const exactMatch = records.find((record) => normalizePlaceName(record.name) === normalizedTitle);
+        const partialMatch = exactMatch || (normalizedTitle.length >= 8
+          ? records.find((record) => {
+              const normalizedRecordName = normalizePlaceName(record.name);
+              return normalizedRecordName.length >= 8
+                && (normalizedRecordName.includes(normalizedTitle) || normalizedTitle.includes(normalizedRecordName));
+            })
+          : undefined);
+        setMatchedTtdPlace(partialMatch || null);
+      })
+      .catch((error: unknown) => {
+        if (controller.signal.aborted) return;
+        setTtdLookupError(error instanceof Error ? error.message : 'ไม่สามารถค้นหาข้อมูลจาก TTD API ได้');
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setTtdLookupLoading(false);
+      });
+    return () => controller.abort();
+  }, [
+    locationState?.title,
+    locationState?.province,
+    locationState?.location,
+    activeGooglePlace?.name,
+    activeGooglePlace?.address,
+    googleProvince,
+    ckanRoute?.kind,
+    ckanRoute?.id,
+    ttdRoute?.type,
+    ttdRoute?.id,
+    routeLocation.search,
+  ]);
+  const directoryPlace = activeTtdPlace || matchedTtdPlace;
   const [tatPlace, setTatPlace] = useState<TatAttraction | null>(null);
   const [tatPlaceLoading, setTatPlaceLoading] = useState(false);
   const [tatPlaceError, setTatPlaceError] = useState('');
@@ -406,7 +473,6 @@ export default function AttractionDetail() {
         active = false;
     };
   }, [id, locationState?.title, activeGooglePlace?.name, ckanRoute?.kind, ckanRoute?.id, ttdRoute?.type, ttdRoute?.id]);
-  const routeSearchParams = new URLSearchParams(routeLocation.search);
   const departureDate = locationState?.departureDate || routeSearchParams.get('departureDate');
   const returnDate = locationState?.returnDate || routeSearchParams.get('returnDate');
   const tripDateRange = departureDate && returnDate
@@ -423,6 +489,8 @@ export default function AttractionDetail() {
 
   const exactImages = activeCkanPlace?.images.length
     ? activeCkanPlace.images
+    : directoryPlace?.introImage.length
+    ? directoryPlace.introImage
     : tatPlace?.images?.length
     ? tatPlace.images
     : locationState?.images?.length
@@ -431,10 +499,16 @@ export default function AttractionDetail() {
         ? googleImages
         : placeKnowledge?.image?.url ? [placeKnowledge.image.url] : [];
   const attraction = {
-    title: activeCkanPlace?.name || tatPlace?.name || activeGooglePlace?.name || locationState?.title || 'ไม่พบข้อมูลสถานที่',
+    title: locationState?.title || activeGooglePlace?.name || activeCkanPlace?.name || tatPlace?.name || directoryPlace?.name || 'ไม่พบข้อมูลสถานที่',
     images: exactImages,
-    description: activeCkanPlace?.description || tatPlace?.description || activeGooglePlace?.description || locationState?.description || placeKnowledge?.description || '',
-    location: activeCkanPlace ? activeCkanPlace.address : tatPlace?.location || activeGooglePlace?.address || locationState?.location || '',
+    description: activeCkanPlace?.description || tatPlace?.description || directoryPlace?.detail || activeGooglePlace?.description || locationState?.description || placeKnowledge?.description || '',
+    location: activeCkanPlace
+      ? activeCkanPlace.address
+      : tatPlace?.location
+        || (directoryPlace && [directoryPlace.district && `อำเภอ${directoryPlace.district}`, directoryPlace.province && `จังหวัด${directoryPlace.province}`].filter(Boolean).join(' '))
+        || activeGooglePlace?.address
+        || locationState?.location
+        || '',
     travelCaution: activeCkanPlace ? '' : tatPlace?.travelCaution || locationState?.travelCaution || '',
     hours: activeCkanPlace ? activeCkanPlace.openingHours : tatPlace?.openingHours || locationState?.openingHours || '',
     phone: activeCkanPlace ? activeCkanPlace.phone : tatPlace?.contactPhone || locationState?.phone || '',
@@ -462,6 +536,8 @@ export default function AttractionDetail() {
     ? { lat: String(activeCkanPlace.latitude), lon: String(activeCkanPlace.longitude) }
     : tatPlace?.latitude !== undefined && tatPlace.longitude !== undefined
     ? { lat: String(tatPlace.latitude), lon: String(tatPlace.longitude) }
+    : directoryPlace?.latitude !== undefined && directoryPlace.longitude !== undefined
+    ? { lat: String(directoryPlace.latitude), lon: String(directoryPlace.longitude) }
     : locationState?.lat && locationState.lon
       ? locationState
       : typeof activeGooglePlace?.latitude === 'number' && typeof activeGooglePlace.longitude === 'number'
@@ -701,7 +777,7 @@ export default function AttractionDetail() {
     : tatPlace?.recommendedTime?.trim() || locationState?.recommendedTime?.trim() || 'ไม่มีข้อมูล';
   const destinationProvince = getProvince(
     attraction.location || formatAddress(detailedAddress) || verifiedLocation,
-    activeCkanPlace?.province || tatPlace?.province || locationState?.province || googleProvince,
+    activeCkanPlace?.province || tatPlace?.province || directoryPlace?.province || locationState?.province || googleProvince,
   );
   const displayRating = activeCkanPlace ? undefined : tatPlace?.rating ?? locationState?.rating ?? activeGooglePlace?.rating;
   const displayReviewCount = activeCkanPlace ? undefined : tatPlace?.reviewCount ?? locationState?.reviewCount ?? activeGooglePlace?.userRatingCount;
@@ -1089,7 +1165,7 @@ export default function AttractionDetail() {
         </div>
 
         <main className="app-content mx-auto max-w-[1440px]">
-          {googlePlaceError && (
+          {googlePlaceError && !directoryPlace && !ttdLookupLoading && (
             <p role="alert" className="mb-4 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">
               โหลดรายละเอียดจากแหล่งข้อมูลสถานที่ไม่สำเร็จ · {googlePlaceError}
             </p>
@@ -1111,7 +1187,7 @@ export default function AttractionDetail() {
                 <div className="mb-4 flex flex-wrap gap-2">
                   <span className="inline-flex items-center gap-1.5 rounded-full bg-sky-100/95 px-3 py-1.5 text-xs font-semibold text-[#1F2E7A]">
                   {isSea ? <Waves className="h-3.5 w-3.5" /> : <Compass className="h-3.5 w-3.5" />}
-                  {tatPlace?.type || locationState?.category || placeDetails.category || 'สถานที่ท่องเที่ยว'}
+                  {tatPlace?.type || directoryPlace?.category || locationState?.category || placeDetails.category || 'สถานที่ท่องเที่ยว'}
                   </span>
                   <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-100/95 px-3 py-1.5 text-xs font-semibold text-emerald-800">
                   <MapPin className="h-3.5 w-3.5" />
@@ -1186,6 +1262,9 @@ export default function AttractionDetail() {
                 {ckanPlaceError && <p role="alert" className="mb-2 rounded-lg bg-amber-50 p-2 text-xs text-amber-800">โหลดข้อมูลจาก CKAN ไม่สำเร็จ · {ckanPlaceError}</p>}
                 {ttdPlaceLoading && <p role="status" className="mb-2 text-xs text-blue-700">กำลังโหลดข้อมูลจาก Thailand Tourism Directory…</p>}
                 {ttdPlaceError && <p role="alert" className="mb-2 rounded-lg bg-amber-50 p-2 text-xs text-amber-800">โหลดข้อมูลจาก TTD API ไม่สำเร็จ · {ttdPlaceError}</p>}
+                {ttdLookupLoading && <p role="status" className="mb-2 text-sm text-blue-700">กำลังค้นหาข้อมูลสถานที่จาก Thailand Tourism Directory…</p>}
+                {ttdLookupError && <p role="alert" className="mb-2 rounded-lg bg-amber-50 p-2 text-sm text-amber-800">ค้นหาข้อมูลจาก TTD API ไม่สำเร็จ · {ttdLookupError}</p>}
+                {matchedTtdPlace && <p className="mb-2 text-sm text-slate-600">รายละเอียดสถานที่จาก Thailand Tourism Directory Open API</p>}
                 {ttdRoute && !ttdPlaceLoading && !ttdPlaceError && (
                   <p className="mb-2 text-xs text-slate-500">ข้อมูลจาก Thailand Tourism Directory Open API</p>
                 )}
@@ -1218,13 +1297,20 @@ export default function AttractionDetail() {
                     )}
                   </div>
                 )}
-                {ttdRoute && (
+                {(directoryPlace || ttdRoute) && (
                   <div className="mt-4 rounded-xl border border-sky-100 bg-sky-50 p-3 text-xs leading-relaxed text-sky-900">
                     <p>แหล่งข้อมูล: Thailand Tourism Directory Open API</p>
-                    {locationState?.ttdUrl && (
-                      <a href={locationState.ttdUrl} target="_blank" rel="noreferrer" className="mt-1 inline-block underline">
+                    {(directoryPlace?.url || locationState?.ttdUrl) && (
+                      <a href={directoryPlace?.url || locationState?.ttdUrl} target="_blank" rel="noreferrer" className="mt-1 inline-block underline">
                         เปิดหน้ารายละเอียดจาก TTD
                       </a>
+                    )}
+                    {directoryPlace && (
+                      <p className="mt-1">
+                        {directoryPlace.district && `อำเภอ${directoryPlace.district} · `}
+                        {directoryPlace.region && `ภาค${directoryPlace.region} · `}
+                        {directoryPlace.isOpen !== null && `สถานะ${directoryPlace.isOpen ? 'เปิด' : 'ปิด'}`}
+                      </p>
                     )}
                   </div>
                 )}
@@ -1435,7 +1521,7 @@ export default function AttractionDetail() {
                     <Compass className="mt-0.5 h-4 w-4 shrink-0 text-blue-600" />
                     <div>
                       <p className="text-xs text-slate-500">ประเภท / จังหวัด</p>
-                      <p className="mt-1 text-sm font-medium text-slate-800">{tatPlace?.type || locationState?.category || placeDetails.category || 'ไม่มีข้อมูล'} · {destinationProvince}</p>
+                      <p className="mt-1 text-sm font-medium text-slate-800">{tatPlace?.type || directoryPlace?.category || locationState?.category || placeDetails.category || 'ไม่มีข้อมูล'} · {destinationProvince}</p>
                     </div>
                   </div>
                   {(activeCkanPlace || tatPlace?.id !== undefined || createdAtLabel) && (
